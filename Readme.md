@@ -38,7 +38,6 @@ Windows' built-in folder icon picker still traps large icon libraries inside a t
 - **Command-Line Support:** Launch the app pre-targeted to any folder:
   ```powershell
   HighResIconPicker.exe "C:\Path\To\Your\Folder"
- ```
  
 ### Author
 
