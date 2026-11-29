@@ -38,14 +38,41 @@ Windows' built-in folder icon picker still traps large icon libraries inside a t
 - **Command-Line Support:** Launch the app pre-targeted to any folder:
   ```powershell
   HighResIconPicker.exe "C:\Path\To\Your\Folder"
- 
-### Author
+  ```
+- **Portable Mode:** By default, `settings.json` and `tags.json` are stored in `%LocalAppData%\HighResIconPicker`. To run in portable mode, place an empty `settings.json` or `tags.json` file in the same directory as `HighResIconPicker.exe`.
 
-Built by **Osman Onur Koç**  
-🌐 [www.osmanonurkoc.com](https://www.osmanonurkoc.com)
+## Under the Hood
 
----
+HighResIconPicker avoids heavy third-party UI frameworks and relies directly on native Win32 APIs:
 
-### License
+| Task | Win32 API |
+|---|---|
+| High-res icon counting & batched extraction | `PrivateExtractIconsW` / `DestroyIcon` (`user32.dll`) |
+| PE string resource name enumeration | `LoadLibraryExW` / `EnumResourceNamesW` (`kernel32.dll`) |
+| Folder icon assignment & reset | `SHGetSetFolderCustomSettings` (`shell32.dll`) |
+| Instant File Explorer cache refresh | `SHChangeNotify` (`shell32.dll`) |
 
-This project is licensed under the [MIT License](LICENSE).
+## Building from Source
+
+### Prerequisites
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+- Windows 10 or Windows 11 (x64)
+
+### Build Commands
+
+Run the included build script (`compile.cmd`), or publish directly via the CLI:
+
+```powershell
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+```
+
+The standalone executable will be generated at:
+`bin\Release\net10.0-windows\win-x64\publish\HighResIconPicker.exe`
+
+## Author
+
+Developed by **Osman Onur Koç** — [osmanonurkoc.com](https://osmanonurkoc.com)
+
+## License
+
+This project is licensed under the MIT License. See the `LICENSE` file for details.
