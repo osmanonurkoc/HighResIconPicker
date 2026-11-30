@@ -8,6 +8,7 @@ public sealed class MainForm : Form
     private readonly IconTagStore _tagStore = new();
 
     private readonly TextBox _folderPathBox;
+    private readonly ComboBox _systemFoldersBox;
     private readonly TextBox _libraryPathBox;
     private readonly ComboBox _recentLibrariesBox;
     private readonly ComboBox _presetLibrariesBox;
@@ -30,18 +31,19 @@ public sealed class MainForm : Form
     private readonly Button _resetButton;
     private readonly ToolStripStatusLabel _statusLabel;
 
-    private string? _targetFolder;
+    private FolderTarget? _activeTarget;
     private string? _currentLibrary;
     private string? _currentLibraryKey;
     private bool _suppressContextMenuEvent;
     private bool _suppressRecentSelectionEvent;
+    private bool _suppressSystemFolderEvent;
     private bool _suppressTagEditorEvents;
     private Icon? _windowIcon;
 
     public MainForm(string? initialTargetFolder = null)
     {
         Text = "High-Res Icon Picker";
-        MinimumSize = new Size(1040, 680);
+        MinimumSize = new Size(1060, 680);
         Size = new Size(1280, 800);
         StartPosition = FormStartPosition.CenterScreen;
         AllowDrop = true;
@@ -61,14 +63,14 @@ public sealed class MainForm : Form
         var folderRow = CreateToolbarRow();
         folderRow.Controls.Add(new Label
         {
-            Text = "Target Folder:",
+            Text = "Target:",
             AutoSize = true,
             Margin = new Padding(0, 6, 6, 0)
         });
 
         _folderPathBox = new TextBox
         {
-            Width = 440,
+            Width = 340,
             ReadOnly = true,
             PlaceholderText = "Select or drop a target folder..."
         };
@@ -78,11 +80,27 @@ public sealed class MainForm : Form
         browseFolderButton.Click += (_, _) => BrowseTargetFolder();
         folderRow.Controls.Add(browseFolderButton);
 
+        folderRow.Controls.Add(new Label
+        {
+            Text = "System / Home:",
+            AutoSize = true,
+            Margin = new Padding(12, 6, 4, 0)
+        });
+
+        _systemFoldersBox = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Width = 195
+        };
+        PopulateSystemFolders();
+        _systemFoldersBox.SelectedIndexChanged += OnSystemFolderSelected;
+        folderRow.Controls.Add(_systemFoldersBox);
+
         _contextMenuCheckBox = new CheckBox
         {
             Text = "Explorer Context Menu (HKCU)",
             AutoSize = true,
-            Margin = new Padding(18, 5, 0, 0)
+            Margin = new Padding(14, 5, 0, 0)
         };
         _contextMenuCheckBox.CheckedChanged += OnContextMenuToggleChanged;
         folderRow.Controls.Add(_contextMenuCheckBox);
@@ -90,9 +108,9 @@ public sealed class MainForm : Form
         var libraryRow = CreateToolbarRow();
         libraryRow.Controls.Add(new Label
         {
-            Text = "Icon Library:",
+            Text = "Library:",
             AutoSize = true,
-            Margin = new Padding(0, 6, 12, 0)
+            Margin = new Padding(0, 6, 6, 0)
         });
 
         _libraryPathBox = new TextBox
@@ -117,14 +135,14 @@ public sealed class MainForm : Form
         _recentLibrariesBox = new ComboBox
         {
             DropDownStyle = ComboBoxStyle.DropDownList,
-            Width = 190
+            Width = 195
         };
         _recentLibrariesBox.SelectedIndexChanged += OnRecentLibrarySelected;
         libraryRow.Controls.Add(_recentLibrariesBox);
 
         libraryRow.Controls.Add(new Label
         {
-            Text = "System:",
+            Text = "Presets:",
             AutoSize = true,
             Margin = new Padding(10, 6, 4, 0)
         });
@@ -270,7 +288,6 @@ public sealed class MainForm : Form
             Text = "Select an icon from the grid to inspect its preview and edit tags."
         };
 
-        // Local tag & favorite editor panel
         var tagEditorGroup = new GroupBox
         {
             Text = "Local Tags (tags.json)",
@@ -361,6 +378,7 @@ public sealed class MainForm : Form
         actionPanel.Controls.Add(_applyButton);
         actionPanel.Controls.Add(_resetButton);
 
+        // WinForms docks in reverse add order (last added docks closest to edge).
         inspectorPanel.Controls.Add(tagEditorGroup);
         inspectorPanel.Controls.Add(_previewDetailsLabel);
         inspectorPanel.Controls.Add(_previewTitleLabel);
@@ -389,7 +407,7 @@ public sealed class MainForm : Form
             SyncContextMenuCheckboxState();
 
             if (!string.IsNullOrWhiteSpace(initialTargetFolder) && Directory.Exists(initialTargetFolder))
-                SetTargetFolder(initialTargetFolder);
+                SetTargetFromPath(initialTargetFolder);
 
             LoadInitialLibrary();
         };
@@ -406,6 +424,76 @@ public sealed class MainForm : Form
         WrapContents = false,
         Margin = new Padding(0, 2, 0, 2)
     };
+
+    private void PopulateSystemFolders()
+    {
+        _suppressSystemFolderEvent = true;
+        try
+        {
+            _systemFoldersBox.Items.Clear();
+            _systemFoldersBox.Items.Add("(Select system/user folder)");
+
+            foreach (FolderTarget target in SystemFolders.GetAvailableTargets())
+                _systemFoldersBox.Items.Add(target);
+
+            _systemFoldersBox.SelectedIndex = 0;
+        }
+        finally
+        {
+            _suppressSystemFolderEvent = false;
+        }
+    }
+
+    private void OnSystemFolderSelected(object? sender, EventArgs e)
+    {
+        if (_suppressSystemFolderEvent)
+            return;
+
+        if (_systemFoldersBox.SelectedItem is FolderTarget target)
+            SetActiveTarget(target, syncDropdown: false);
+    }
+
+    private void SetTargetFromPath(string folderPath)
+    {
+        FolderTarget resolved = SystemFolders.ResolveFromPath(folderPath);
+        SetActiveTarget(resolved, syncDropdown: true);
+    }
+
+    private void SetActiveTarget(FolderTarget target, bool syncDropdown)
+    {
+        _activeTarget = target;
+        _folderPathBox.Text = target.DisplayLocation;
+
+        if (syncDropdown)
+        {
+            _suppressSystemFolderEvent = true;
+            try
+            {
+                int matchedIndex = 0;
+                for (int i = 1; i < _systemFoldersBox.Items.Count; i++)
+                {
+                    if (_systemFoldersBox.Items[i] is FolderTarget item &&
+                        string.Equals(item.DisplayName, target.DisplayName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        matchedIndex = i;
+                        break;
+                    }
+                }
+                _systemFoldersBox.SelectedIndex = matchedIndex;
+            }
+            finally
+            {
+                _suppressSystemFolderEvent = false;
+            }
+        }
+
+        UpdateActionButtonsState();
+
+        if (target.Kind == FolderTargetKind.UserKnownFolder)
+            _statusLabel.Text = $"Selected Known User Folder: {target.DisplayName} (desktop.ini + Shell CLSID).";
+        else if (target.Kind == FolderTargetKind.SystemVirtualFolder)
+            _statusLabel.Text = $"Selected System Folder: {target.DisplayName} (HKCU Shell CLSID).";
+    }
 
     private void ApplyPersistedPreferences()
     {
@@ -546,18 +634,11 @@ public sealed class MainForm : Form
             UseDescriptionForTitle = true
         };
 
-        if (!string.IsNullOrEmpty(_targetFolder) && Directory.Exists(_targetFolder))
-            dialog.InitialDirectory = _targetFolder;
+        if (!string.IsNullOrEmpty(_activeTarget?.PhysicalPath) && Directory.Exists(_activeTarget.PhysicalPath))
+            dialog.InitialDirectory = _activeTarget.PhysicalPath;
 
         if (dialog.ShowDialog(this) == DialogResult.OK)
-            SetTargetFolder(dialog.SelectedPath);
-    }
-
-    private void SetTargetFolder(string folderPath)
-    {
-        _targetFolder = folderPath;
-        _folderPathBox.Text = folderPath;
-        UpdateActionButtonsState();
+            SetTargetFromPath(dialog.SelectedPath);
     }
 
     private void BrowseIconLibrary()
@@ -748,63 +829,63 @@ public sealed class MainForm : Form
 
     private void UpdateActionButtonsState()
     {
-        bool hasFolder = !string.IsNullOrEmpty(_targetFolder) && Directory.Exists(_targetFolder);
+        bool hasTarget = _activeTarget is { IsValid: true };
         bool hasSelection = !string.IsNullOrEmpty(_currentLibrary) && _iconGrid.SelectedIconIndex >= 0;
 
-        _applyButton.Enabled = hasFolder && hasSelection;
-        _resetButton.Enabled = hasFolder;
+        _applyButton.Enabled = hasTarget && hasSelection;
+        _resetButton.Enabled = hasTarget;
     }
 
     private void OnApplyRequested(int iconIndex)
     {
-        if (string.IsNullOrEmpty(_targetFolder) || string.IsNullOrEmpty(_currentLibrary) || iconIndex < 0)
+        if (_activeTarget is not { IsValid: true } || string.IsNullOrEmpty(_currentLibrary) || iconIndex < 0)
             return;
 
-        try
-        {
-            Cursor = Cursors.WaitCursor;
-            FolderIconService.ApplyIcon(_targetFolder, _currentLibrary, iconIndex);
-            _statusLabel.Text = $"Applied icon #{iconIndex} from {Path.GetFileName(_currentLibrary)} to '{Path.GetFileName(_targetFolder)}'.";
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(
-                this,
-                $"Failed to apply icon to folder:\n{ex.Message}",
-                "Apply Error",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Error);
-        }
-        finally
-        {
-            Cursor = Cursors.Default;
-        }
+            try
+            {
+                Cursor = Cursors.WaitCursor;
+                FolderIconService.ApplyTarget(_activeTarget, _currentLibrary, iconIndex);
+                _statusLabel.Text = $"Applied icon #{iconIndex} from {Path.GetFileName(_currentLibrary)} to '{_activeTarget.DisplayName}'.";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    this,
+                    $"Failed to apply icon:\n{ex.Message}",
+                    "Apply Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+            finally
+            {
+                Cursor = Cursors.Default;
+            }
     }
 
     private void OnResetRequested()
     {
-        if (string.IsNullOrEmpty(_targetFolder))
+        if (_activeTarget is not { IsValid: true })
             return;
 
-        try
-        {
-            Cursor = Cursors.WaitCursor;
-            FolderIconService.ResetIcon(_targetFolder);
-            _statusLabel.Text = $"Restored default icon for '{Path.GetFileName(_targetFolder)}'.";
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(
-                this,
-                $"Failed to restore default folder icon:\n{ex.Message}",
-                "Reset Error",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Error);
-        }
-        finally
-        {
-            Cursor = Cursors.Default;
-        }
+            try
+            {
+                Cursor = Cursors.WaitCursor;
+                FolderIconService.ResetTarget(_activeTarget);
+                _statusLabel.Text = $"Restored default icon for '{_activeTarget.DisplayName}'.";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    this,
+                    $"Failed to restore default icon:\n{ex.Message}",
+                    "Reset Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+            finally
+            {
+                Cursor = Cursors.Default;
+            }
     }
 
     private void OnDragEnter(object? sender, DragEventArgs e)
@@ -822,7 +903,7 @@ public sealed class MainForm : Form
         {
             if (Directory.Exists(path))
             {
-                SetTargetFolder(path);
+                SetTargetFromPath(path);
             }
             else if (File.Exists(path))
             {

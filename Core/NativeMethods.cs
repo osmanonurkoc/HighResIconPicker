@@ -19,6 +19,8 @@ internal static class NativeMethods
     internal const uint ShcneAttributes = 0x00000800;
     internal const uint ShcneUpdateDir = 0x00001000;
     internal const uint ShcneUpdateItem = 0x00002000;
+    internal const uint ShcneAssocChanged = 0x08000000;
+    internal const uint ShcnfIdList = 0x0000;
     internal const uint ShcnfPathW = 0x0005;
     internal const uint ShcnfFlushNoWait = 0x2000;
 
@@ -92,11 +94,25 @@ internal static class NativeMethods
         uint dwReadWrite);
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    internal static extern int SHGetKnownFolderPath(
+        [MarshalAs(UnmanagedType.LPStruct)] Guid rfid,
+                                                    uint dwFlags,
+                                                    nint hToken,
+                                                    out nint ppszPath);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     internal static extern void SHChangeNotify(
         uint wEventId,
         uint uFlags,
         string? dwItem1,
         string? dwItem2);
+
+    [DllImport("shell32.dll")]
+    internal static extern void SHChangeNotify(
+        uint wEventId,
+        uint uFlags,
+        nint dwItem1,
+        nint dwItem2);
 
     internal static bool IsIntResource(nint value) => ((nuint)value >> 16) == 0;
 }
