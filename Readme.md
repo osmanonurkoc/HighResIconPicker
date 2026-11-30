@@ -12,6 +12,8 @@ Windows' built-in folder icon picker still traps large icon libraries inside a t
 
 **HighResIconPicker** is a lightweight, zero-dependency Windows utility built with C# and .NET 10 that lets you browse `.icl`, `.dll`, `.exe`, `.mun`, and `.ico` libraries at up to **256×256**, organize index-only packs with local tags, and apply icons to any folder cleanly through the official Windows Shell API.
 
+![User Interface](./screenshot.png)
+
 ## Features
 
 - **High-Resolution Extraction (Up to 256×256):** Uses Win32 `PrivateExtractIconsW` to render crisp, full-resolution icons from `.icl` (both 32/64-bit PE and legacy 16-bit NE archives), `.dll`, `.exe`, `.mun`, `.ico`, `.cpl`, and `.ocx` files.

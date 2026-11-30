@@ -14,9 +14,9 @@ if exist obj rd /s /q obj
 
 echo Compiling process starting...
 dotnet publish -c Release -r win-x64 ^
-    -p:Version=1.0.0.0 ^
-    -p:FileVersion=1.0.0.0 ^
-    -p:AssemblyVersion=1.0.0.0 ^
+    -p:Version=1.0.1.0 ^
+    -p:FileVersion=1.0.1.0 ^
+    -p:AssemblyVersion=1.0.1.0 ^
     -p:Company="Osman Onur Koç" ^
     -p:Product="HighResIconPicker" ^
     -p:AssemblyTitle="High Resolution Icon Picker for Windows" ^
